@@ -38,5 +38,6 @@ export default new DataSource({ // Config database details into DataSource, whic
     entities: [Task],
     
     synchronize: false, // Synchronize false make sure typeorm won't change database details even if entity change, migration stays as source of truth
-    migrations: [path.join(currentDir, '../migration/*{.js,.ts}')] // We use ../ so that it change from /src/database/migration to /src/migration. We do migration/*{.js,.ts} means /src/migration/128000000-Change-01.js
+    migrationsRun: false,
+    migrations: [path.join(currentDir, 'migrations/*{.js,.ts}')] // /src/database/migrations. We do migration/*{.js,.ts} means /src/migration/128000000-Change-01.js
 })
