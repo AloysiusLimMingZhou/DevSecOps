@@ -4,6 +4,8 @@ import { Task } from "../tasks/entity/task.entity.js";
 import { configSchema } from "../config/configuration.js";
 import path, { dirname } from "path";
 import { fileURLToPath } from "url";
+import { readFileSync } from 'node:fs';
+import { resolve } from "node:path";
 
 const environmentType:string = process.env.NODE_ENV ?? 'development'; // Fetch the node environment type .env, by default set as dev
 
@@ -26,8 +28,16 @@ export default new DataSource({ // Config database details into DataSource, whic
     password: env.DB_PASSWORD,
     database: env.DB_NAME,
 
+    ssl: env.NODE_ENV === 'production' 
+        ?   {
+                ca: readFileSync(resolve(process.cwd(), 'certs/us-east-1-bundle.pem'), 'utf-8'),
+                rejectUnauthorized: true
+            }
+        :   false,
+
     entities: [Task],
     
     synchronize: false, // Synchronize false make sure typeorm won't change database details even if entity change, migration stays as source of truth
-    migrations: [path.join(currentDir, '../migration/*{.js,.ts}')] // We use ../ so that it change from /src/database/migration to /src/migration. We do migration/*{.js,.ts} means /src/migration/128000000-Change-01.js
+    migrationsRun: false,
+    migrations: [path.join(currentDir, 'migrations/*{.js,.ts}')] // /src/database/migrations. We do migration/*{.js,.ts} means /src/migration/128000000-Change-01.js
 })
