@@ -1,4 +1,4 @@
-#!/usr/bin/env hash
+#!/usr/bin/env bash
 
 set -euo pipefail
 
@@ -8,7 +8,7 @@ set -euo pipefail
 : "${ECS_SERVICE:?ECS_SERVICE is required}"
 : "${IMAGE_URI:?IMAGE_URI is required}"
 
-SERVICE_ARN="arn:aws:ecs:$AWS_REGION:$AWS_ACCOUNT_ID:service/ECS_CLUSTER/ECS_SERVICE"
+SERVICE_ARN="arn:aws:ecs:$AWS_REGION:$AWS_ACCOUNT_ID:service/$ECS_CLUSTER/$ECS_SERVICE"
 
 CONFIG=$(aws ecs describe-express-gateway-service --service-arn $SERVICE_ARN --output json)
 
@@ -83,12 +83,12 @@ if [[ $CURRENT_IMAGE != $IMAGE_URI ]]; then
     else
         echo "This image is already deployed"
         REVISION=$(echo $CONFIG | jq -r \
-            '.service.activeConfigurations[0].serviceRevision')
+            '.service.activeConfigurations[0].serviceRevisionArn')
     fi
 
     CONFIG=$(aws ecs describe-express-gateway-service \
         --service-arn $SERVICE_ARN \
-        --output-json)
+        --output json)
     
     APP_URL=$(echo $CONFIG | jq -er \
         --arg revision $REVISION \
