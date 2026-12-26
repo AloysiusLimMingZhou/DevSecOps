@@ -1,0 +1,116 @@
+name: Continuous Deployment
+
+on:
+    workflow_call:
+
+jobs:
+    deploy:
+        name: Build, Push and Deploy
+        
+        runs-on: ubuntu-latest
+        timeout-minutes: 40
+
+        permissions:
+            contents: read
+            id-token: write
+
+        concurrency:
+            group: devsecops-aws-deployment
+            cancel-in-progress: false
+        
+        env:
+            AWS_REGION: ${{ vars.AWS_REGION }}
+            AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+            ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+            ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+            ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+            AWS_PAGER: ""
+
+        steps:
+            - name: Checkout Repository
+              uses: actions/checkout@v7
+            
+            - name: Configure AWS Credentials
+              uses: aws-actions/configure-aws-credentials@v6.3.3
+              with:
+                role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+                aws-region: ${{ vars.AWS_REGION }}
+                role-session-name: GitHubActions-${{ github.run_id }}
+                allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+            
+            - name: Login to Amazon ECR
+              id: ecr
+              uses: aws-actions/amazon-ecr-login@v2
+            
+            - name: Build or Retrieve Docker Image
+              id: build
+              env:
+                REGISTRY: ${{ steps.ecr.outputs.registry }}
+              run: | 
+                set -euo pipefail
+
+                TAG="lab-${GITHUB_SHA}"
+                IMAGE="${REGISTRY}/${ECR_REPOSITORY}:${TAG}"
+                
+                EXISTING_DIGEST=$(aws ecr batch-get-image \
+                  --repository-name $ECR_REPOSITORY \
+                  --image-ids imageTag=$TAG \
+                  --query 'images[0].imageId.imageDigest' \
+                  --output text)
+                
+                if [[ $EXISTING_DIGEST != "None" && -n $EXISTING_DIGEST ]]; then
+                    echo "Reusing existing immutable image"
+                    docker pull $IMAGE
+                    echo "exists=true" >> $GITHUB_OUTPUT
+                else
+                    docker build \
+                      --pull \
+                      --platform linux/amd64 \
+                      --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+                      -t $IMAGE .
+                
+                    echo "exists=false" >> $GITHUB_OUTPUT
+                fi
+
+                echo "image=$IMAGE" >> $GITHUB_OUTPUT
+                echo "tag=$TAG" >> $GITHUB_OUTPUT
+
+            - name: Scan Production Docker Image
+              uses: aquasecurity/trivy-action@v0.36.0
+              with:
+                image-ref: ${{ steps.build.outputs.image }}
+                format: table
+                severity: "HIGH,CRITICAL"
+                exit-code: "1"
+            
+            - name: Push Image to ECR
+              if: steps.build.outputs.exists == 'false'
+              env:
+                IMAGE: ${{ steps.build.outputs.image }}
+              run: docker push $IMAGE
+            
+            - name: Retrieve Immutable Image Digest
+              id: release
+              env:
+                TAG: ${{ steps.build.outputs.tag }}
+                REGISTRY: ${{ steps.ecr.outputs.registry }}
+              run: |
+                set -euo pipefail
+            
+                DIGEST=$(aws ecr describe-images \
+                  --repository-name $ECR_REPOSITORY \
+                  --image-ids imageTag=$TAG \
+                  --query 'imageDetails[0].imageDigest' \
+                  --output text)
+                
+                [[ $DIGEST == sha256:* ]]
+
+                IMAGE_URI="$REGISTRY/$ECR_REPOSITORY@$DIGEST"
+
+                echo "image_uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+                echo "Deploying $IMAGE_URI"
+            
+            - name: Deploy and Verify ECS
+              env:
+                IMAGE_URI: ${{ steps.release.outputs.image_uri }}
+              run: bash scripts/deploy-ecs.sh
