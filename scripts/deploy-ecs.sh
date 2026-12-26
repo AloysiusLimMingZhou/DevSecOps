@@ -55,7 +55,7 @@ if [[ $CURRENT_IMAGE != $IMAGE_URI ]]; then
         STATUS=$(aws ecs list-service-deployments \
           --cluster $ECS_CLUSTER \
           --service $ECS_SERVICE \
-          --query "serviceDeployments[?targetServiceRevisionArn=='$REVISION'].status | [0]"
+          --query "serviceDeployments[?targetServiceRevisionArn=='$REVISION'].status | [0]" \
           --output text
         )
 
