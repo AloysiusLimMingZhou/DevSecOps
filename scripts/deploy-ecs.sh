@@ -8,7 +8,7 @@ set -euo pipefail
 : "${ECS_SERVICE:?ECS_SERVICE is required}"
 : "${IMAGE_URI:?IMAGE_URI is required}"
 
-SERVICE_ARN="arn:aws:ecs:$AWS_REGION:$ACCOUNT_ID:service/ECS_CLUSTER/ECS_SERVICE"
+SERVICE_ARN="arn:aws:ecs:$AWS_REGION:$AWS_ACCOUNT_ID:service/ECS_CLUSTER/ECS_SERVICE"
 
 CONFIG=$(aws ecs describe-express-gateway-service --service-arn $SERVICE_ARN --output json)
 
