@@ -1,4 +1,4 @@
-#!/usr/bin/env hash
+#!/usr/bin/env bash
 
 set -euo pipefail
 
@@ -83,12 +83,12 @@ if [[ $CURRENT_IMAGE != $IMAGE_URI ]]; then
     else
         echo "This image is already deployed"
         REVISION=$(echo $CONFIG | jq -r \
-            '.service.activeConfigurations[0].serviceRevision')
+            '.service.activeConfigurations[0].serviceRevisionArn')
     fi
 
     CONFIG=$(aws ecs describe-express-gateway-service \
         --service-arn $SERVICE_ARN \
-        --output-json)
+        --output json)
     
     APP_URL=$(echo $CONFIG | jq -er \
         --arg revision $REVISION \
