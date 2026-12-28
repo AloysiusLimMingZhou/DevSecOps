@@ -8,7 +8,7 @@ jobs:
         name: Build, Push and Deploy
         
         runs-on: ubuntu-latest
-        timeout-minutes: 40
+        timeout-minutes: 60
 
         permissions:
             contents: read
@@ -110,6 +110,15 @@ jobs:
                 echo "image_uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
                 echo "Deploying $IMAGE_URI"
             
+            - name: Run Production Database Migration
+              env:
+                IMAGE_URI: ${{ steps.release.outputs.image_uri }}
+                MIGRATION_TEMPLATE: ${{ vars.MIGRATION_TEMPLATE }}
+                MIGRATION_SUBNETS: ${{ vars.MIGRATION_SUBNETS }}
+                MIGRATION_SECURITY_GROUP: ${{ vars.MIGRATION_SECURITY_GROUP }}
+                MIGRATION_ASSIGN_PUBLIC_IP: ${{ vars.MIGRATION_ASSIGN_PUBLIC_IP }}
+              run: bash scripts/migrate-ecs.sh
+              
             - name: Deploy and Verify ECS
               env:
                 IMAGE_URI: ${{ steps.release.outputs.image_uri }}
